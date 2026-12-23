@@ -76,6 +76,7 @@ wss.on("connection", (ws) => {
   let stage = "header";
   let buffer = Buffer.alloc(0);
   let remote = null;
+  const queued = [];
 
   const fail = () => {
     try { ws.close(); } catch {}
@@ -85,6 +86,10 @@ wss.on("connection", (ws) => {
   ws.on("message", (data) => {
     if (stage === "pipe") {
       if (remote && remote.writable) remote.write(data);
+      return;
+    }
+    if (stage === "dialing") {
+      queued.push(Buffer.from(data));
       return;
     }
     buffer = Buffer.concat([buffer, data]);
@@ -145,6 +150,8 @@ wss.on("connection", (ws) => {
         const rest = resp.subarray(idx + 4);
         if (rest.length) ws.send(rest);
         if (payload.length) remote.write(payload);
+        for (const chunk of queued) remote.write(chunk);
+        queued.length = 0;
         remote.on("data", (d) => { if (ws.readyState === ws.OPEN) ws.send(d); });
       };
       remote.on("data", onData);
